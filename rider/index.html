@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ZORA Rider</title>
+<link rel="icon" href="../shared/img/logo-final.png">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="../shared/zora.css" rel="stylesheet">
+</head>
+<body>
+<div class="app-phone">
+  <header class="z-nav">
+    <div class="container py-2 d-flex align-items-center justify-content-between">
+      <a class="z-brand" href="#/home"><img class="logo-img" src="../shared/img/logo-final.png" alt="ZORA"> <span>Rider</span></a>
+      <button class="btn btn-soft btn-sm" id="btn-out" style="display:none" onclick="riderLogout()">Sign out</button>
+    </div>
+  </header>
+  <main class="app-main">
+    <div class="container py-3" id="app"></div>
+  </main>
+  <nav class="z-tabs" id="tabs">
+    <a href="#/home" data-tab="home"><i class="bi bi-lightning"></i>Jobs</a>
+    <a href="#/active" data-tab="active"><i class="bi bi-scooter"></i>Active</a>
+    <a href="#/earnings" data-tab="earnings"><i class="bi bi-cash-stack"></i>Earnings</a>
+    <a href="#/profile" data-tab="profile"><i class="bi bi-person"></i>Profile</a>
+  </nav>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../shared/zora.js"></script>
+<script>
+function rid() { return Z.sess().rider; }
+function rider() { return rid() ? Z.db.riders[rid()] : null; }
+
+const views = {
+  gate() {
+    return `
+      <div class="mx-auto" style="max-width:420px">
+        <div class="d-flex align-items-center gap-2 mb-2"><img src="../shared/img/logo-final.png" width="44" height="44" class="rounded-3" style="object-fit:cover" alt="ZORA"><h1 class="h4 fw-bold mb-0">ZORA Rider</h1></div>
+        <p class="small z-muted mb-4">Region-locked jobs · Distance fees tracked for monthly payout · COD cash return or deposit</p>
+        <div class="z-card mb-3">
+          <label class="form-label">Rider phone</label>
+          <input class="form-control mb-3" id="r-phone" value="0714000001">
+          <button class="btn btn-primary w-100" onclick="riderLogin(this)">Continue · OTP 123456</button>
+        </div>
+        <div class="z-card small">
+          <b>Demo riders</b><br>
+          0714000001 — Juma Hassan (Dar, approved)<br>
+          0714000002 — Baraka Lyimo (Arusha, approved)<br>
+          0714000003 — Said Ally (Dar, pending)
+          <hr>
+          <a href="#/apply">Apply as a rider →</a>
+        </div>
+        <p class="text-center mt-3"><a href="../index.html">← Marketplace</a></p>
+      </div>`;
+  },
+
+  apply() {
+    return `
+      <h1 class="h5 fw-bold mb-3">Rider application</h1>
+      <div class="z-card">
+        <div class="mb-2"><label class="form-label">Full name *</label><input class="form-control" id="ra-name"></div>
+        <div class="mb-2"><label class="form-label">Phone *</label><input class="form-control" id="ra-phone"></div>
+        <div class="mb-2"><label class="form-label">NIDA *</label><input class="form-control" id="ra-nida"></div>
+        <div class="mb-2"><label class="form-label">Driver's licence *</label><input class="form-control" id="ra-lic"></div>
+        <div class="mb-2"><label class="form-label">Motorcycle plate *</label><input class="form-control" id="ra-plate"></div>
+        <div class="mb-3"><label class="form-label">Operating region *</label>
+          <select class="form-select" id="ra-region">${['Dar es Salaam','Arusha','Mwanza','Zanzibar','Dodoma'].map(r=>`<option>${r}</option>`).join('')}</select>
+        </div>
+        <button class="btn btn-primary w-100" onclick="submitRider(this)">Submit for verification</button>
+      </div>`;
+  },
+
+  home() {
+    const r = rider(); if (!r) { location.hash='#/gate'; return ''; }
+    if (r.status !== 'approved') {
+      return `<div class="z-card text-center py-5">
+        <h2 class="h5 fw-bold">Verification ${r.status}</h2>
+        <p class="z-muted">Admin must approve your documents before you can accept jobs.</p>
+        ${Z.statusChip(r.status)}
+      </div>`;
+    }
+    /* Available: packed orders in same region without rider */
+    const jobs = Z.db.orders.filter(o =>
+      o.status === 'packed' && !o.rider &&
+      Z.db.sellers[o.s]?.region === r.region
+    );
+    return `
+      <div class="z-hero mb-3">
+        <div class="position-relative" style="z-index:1">
+          <div class="small opacity-75">Available in ${r.region}</div>
+          <div class="h4 fw-bold text-white mb-0">${r.name}</div>
+          <div class="small opacity-90">${r.plate}</div>
+        </div>
+      </div>
+      <h2 class="h6 fw-bold mb-2">Open jobs (${jobs.length})</h2>
+      ${jobs.length ? jobs.map(o => {
+        const sel = Z.db.sellers[o.s];
+        return `<div class="z-card mb-2">
+          <div class="d-flex justify-content-between mb-1">
+            <span class="fw-bold">${o.id}</span>
+            <span class="fw-bold text-success">${Z.fmt(o.del)}</span>
+          </div>
+          <div class="small z-muted mb-1">Pickup: ${sel?.name} · ${sel?.addr || sel?.region}</div>
+          <div class="small z-muted mb-2">Drop-off: ${o.addr}</div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="small">${o.pay === 'COD' ? Z.chip('COD · collect ' + Z.fmt(o.total), 'warn') : Z.chip('Prepaid', 'success')}</span>
+            <button class="btn btn-primary btn-sm" onclick="acceptJob('${o.id}',this)">Accept</button>
+          </div>
+        </div>`;
+      }).join('') : Z.empty('bi-moon', 'No open jobs', 'New packed orders in your region will show here.')}
+    `;
+  },
+
+  active() {
+    const r = rider(); if (!r) return '';
+    const list = Z.db.orders.filter(o => o.rider === r.id && ['picked','packed'].includes(o.status) || (o.rider === r.id && o.status === 'accepted'));
+    /* include packed+assigned and picked */
+    const mine = Z.db.orders.filter(o => o.rider === r.id && !['delivered','cancelled','refunded'].includes(o.status));
+    if (!mine.length) return Z.empty('bi-scooter', 'No active deliveries', 'Accept a job from the Jobs tab.');
+    return `
+      <h1 class="h5 fw-bold mb-3">Active deliveries</h1>
+      ${mine.map(o => {
+        const sel = Z.db.sellers[o.s];
+        return `<div class="z-card mb-3">
+          <div class="d-flex justify-content-between mb-2">
+            <span class="fw-bold">${o.id}</span>${Z.statusChip(o.status)}
+          </div>
+          <div class="small mb-1"><b>Pickup</b> ${sel?.name}<br><span class="z-muted">${sel?.addr || sel?.region}</span></div>
+          <div class="small mb-2"><b>Drop-off</b> ${o.addr}</div>
+          ${o.status === 'packed' ? `
+            <div class="alert alert-light border small">Ask seller for Pickup PIN, then confirm below.</div>
+            <div class="input-group mb-2">
+              <input class="form-control" id="pin-${o.id}" maxlength="4" placeholder="4-digit Pickup PIN" inputmode="numeric">
+              <button class="btn btn-primary" onclick="confirmPickup('${o.id}',this)">Picked up</button>
+            </div>
+            <div class="small z-muted">Demo PIN: <b>${o.pin}</b></div>
+          ` : ''}
+          ${o.status === 'picked' ? `
+            <div class="alert alert-warning small">Collect <b>${Z.fmt(o.total)}</b> if COD. Ask customer for Delivery OTP.</div>
+            <div class="small z-muted mb-2">Demo delivery OTP: <b>${o.otp}</b> (customer enters this in their app)</div>
+            <p class="small z-muted mb-0">Status updates to Delivered when the customer confirms their OTP.</p>
+          ` : ''}
+          <div class="mt-2 fw-bold text-success">Your fee: ${Z.fmt(o.del)} <span class="small fw-normal z-muted">(paid monthly)</span></div>
+        </div>`;
+      }).join('')}
+    `;
+  },
+
+  earnings() {
+    const r = rider(); if (!r) return '';
+    const w = Z.riderWallet(r.id);
+    return `
+      <h1 class="h5 fw-bold mb-3">Earnings</h1>
+      <div class="stat-row mb-3">
+        <div class="stat-box"><div class="v" style="font-size:1.15rem">${Z.fmt(w.earned)}</div><div class="l">Due this cycle</div></div>
+        <div class="stat-box"><div class="v" style="font-size:1.15rem">${Z.fmt(w.lifetime)}</div><div class="l">Lifetime fees</div></div>
+        <div class="stat-box"><div class="v">${w.jobs}</div><div class="l">Completed jobs</div></div>
+        <div class="stat-box"><div class="v text-warning" style="font-size:1.05rem">${Z.fmt(w.cashHeld)}</div><div class="l">COD cash to settle</div></div>
+      </div>
+      <div class="z-card mb-3 small">
+        <p class="mb-2"><b>How rider pay works</b></p>
+        <ul class="mb-2 ps-3">
+          <li>You earn the delivery fee on each completed job.</li>
+          <li>ZORA pays riders <b>monthly</b> — fees accumulate in “Due this cycle”.</li>
+          <li>For <b>COD</b>, you collect the exact customer total in cash. Return that cash to the seller <i>or</i> deposit it to ZORA’s account when convenient. Admin records the settlement.</li>
+        </ul>
+        <p class="mb-0 z-muted">You may keep riding while COD cash is still with you; the system tracks unsettled COD for operations follow-up.</p>
+      </div>
+      ${w.codOpen.length ? `
+        <div class="fw-bold small mb-2">Unsettled COD orders</div>
+        ${w.codOpen.map(o => `
+          <div class="z-card z-card-sm mb-2 d-flex justify-content-between">
+            <div><div class="fw-semibold text-sm">${o.id}</div><div class="small z-muted">Collect was ${Z.fmt(o.total)}</div></div>
+            <div class="text-end"><div class="small">Item+fee to settle</div><div class="fw-bold">${Z.fmt(o.item + o.svc)}</div></div>
+          </div>
+        `).join('')}
+      ` : ''}
+    `;
+  },
+
+  profile() {
+    const r = rider(); if (!r) return '';
+    return `
+      <h1 class="h5 fw-bold mb-3">Profile</h1>
+      <div class="z-card mb-3">
+        <div class="mb-2"><span class="small z-muted">Name</span><div class="fw-bold">${r.name}</div></div>
+        <div class="mb-2"><span class="small z-muted">Phone</span><div>${r.phone}</div></div>
+        <div class="mb-2"><span class="small z-muted">Region</span><div>${r.region}</div></div>
+        <div class="mb-2"><span class="small z-muted">Plate</span><div>${r.plate}</div></div>
+        <div><span class="small z-muted">Status</span><div>${Z.statusChip(r.status)}</div></div>
+      </div>
+      <a href="../index.html" class="btn btn-soft w-100">Back to marketplace</a>
+    `;
+  }
+};
+
+async function riderLogin(btn) {
+  let phone = Z.$('#r-phone').value.replace(/\D/g,'');
+  if (phone.length === 9) phone = '0' + phone;
+  await Z.withLoading(btn, () => {
+    const found = Object.values(Z.db.riders).find(r => r.phone === phone);
+    if (!found) { Z.toast('No rider account'); return; }
+    Z.setSess('rider', found.id);
+    Z.toast('Habari, ' + found.name);
+    location.hash = '#/home';
+  });
+}
+function riderLogout() {
+  Z.setSess('rider', null);
+  location.hash = '#/gate';
+}
+async function submitRider(btn) {
+  const name = Z.$('#ra-name').value.trim();
+  let phone = Z.$('#ra-phone').value.replace(/\D/g,'');
+  if (phone.length === 9) phone = '0' + phone;
+  const nida = Z.$('#ra-nida').value.trim();
+  const license = Z.$('#ra-lic').value.trim();
+  const plate = Z.$('#ra-plate').value.trim();
+  const region = Z.$('#ra-region').value;
+  if (!name || !phone || !nida || !license || !plate) { Z.toast('Fill all fields'); return; }
+  await Z.withLoading(btn, () => {
+    const id = 'r' + (Object.keys(Z.db.riders).length + 1);
+    Z.db.riders[id] = { id, name, phone, region, plate, license, nida, status: 'pending', paid: 0 };
+    Z.save();
+    Z.setSess('rider', id);
+    Z.toast('Application submitted');
+    location.hash = '#/home';
+  });
+}
+async function acceptJob(id, btn) {
+  const r = rider();
+  await Z.withLoading(btn, () => {
+    const o = Z.db.orders.find(x => x.id === id);
+    if (!o || o.rider) { Z.toast('Job no longer available'); return; }
+    o.rider = r.id;
+    Z.save();
+    Z.toast('Job accepted');
+    location.hash = '#/active';
+  });
+}
+async function confirmPickup(id, btn) {
+  const o = Z.db.orders.find(x => x.id === id);
+  const pin = Z.$('#pin-' + id)?.value?.trim();
+  if (!o) return;
+  if (pin !== o.pin) { Z.toast('Wrong pickup PIN'); return; }
+  await Z.withLoading(btn, () => {
+    o.status = 'picked';
+    Z.save();
+    Z.toast('Picked up — head to customer');
+    location.hash = '#/active';
+  });
+}
+
+Z.router(views, rid() ? 'home' : 'gate', (name) => {
+  Z.$('#btn-out').style.display = rider() ? '' : 'none';
+  Z.$$('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
+});
+</script>
+</body>
+</html>

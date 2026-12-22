@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ZORA Admin</title>
+<link rel="icon" href="../shared/img/logo-final.png">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="../shared/zora.css" rel="stylesheet">
+</head>
+<body>
+<div class="dash-layout">
+  <aside class="dash-side d-none d-lg-flex flex-column">
+    <div class="brand"><img src="../shared/img/logo-final.png" alt="ZORA"> Admin</div>
+    <a href="#/home" data-nav="home"><i class="bi bi-graph-up"></i> Overview</a>
+    <a href="#/orders" data-nav="orders"><i class="bi bi-truck"></i> Live orders</a>
+    <a href="#/sellers" data-nav="sellers"><i class="bi bi-shop"></i> Sellers KYC</a>
+    <a href="#/riders" data-nav="riders"><i class="bi bi-scooter"></i> Riders KYC</a>
+    <a href="#/cod" data-nav="cod"><i class="bi bi-cash-coin"></i> COD settlements</a>
+    <a href="#/disputes" data-nav="disputes"><i class="bi bi-exclamation-triangle"></i> Disputes</a>
+    <a href="#/config" data-nav="config"><i class="bi bi-sliders"></i> Fees & config</a>
+    <div class="mt-auto small px-2 opacity-75">Demo admin · no password</div>
+  </aside>
+  <div class="dash-body flex-grow-1">
+    <div class="dash-top">
+      <div class="d-flex align-items-center gap-2">
+        <span class="fw-bold">ZORA Control</span>
+        <span class="z-chip gold d-none d-sm-inline">Super Admin</span>
+      </div>
+      <a href="../index.html" class="btn btn-soft btn-sm">Marketplace</a>
+    </div>
+    <div class="dash-content" id="app"></div>
+  </div>
+</div>
+<nav class="z-tabs d-lg-none">
+  <a href="#/home" data-tab="home"><i class="bi bi-graph-up"></i>Home</a>
+  <a href="#/orders" data-tab="orders"><i class="bi bi-truck"></i>Orders</a>
+  <a href="#/sellers" data-tab="sellers"><i class="bi bi-shop"></i>Sellers</a>
+  <a href="#/cod" data-tab="cod"><i class="bi bi-cash"></i>COD</a>
+  <a href="#/config" data-tab="config"><i class="bi bi-sliders"></i>Config</a>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../shared/zora.js"></script>
+<script>
+function kpis() {
+  const orders = Z.db.orders;
+  const delivered = orders.filter(o => o.status === 'delivered');
+  const gmv = delivered.reduce((a, o) => a + o.item, 0);
+  const platform = delivered.reduce((a, o) => a + Z.split(o).platform, 0);
+  const codOpen = delivered.filter(o => o.pay === 'COD' && !o.settled);
+  return { orders: orders.length, delivered: delivered.length, gmv, platform, codOpen: codOpen.length, codCash: codOpen.reduce((a,o)=>a+o.item+o.svc,0) };
+}
+
+const views = {
+  home() {
+    const k = kpis();
+    const pendingS = Object.values(Z.db.sellers).filter(s => s.status === 'pending').length;
+    const pendingR = Object.values(Z.db.riders).filter(r => r.status === 'pending').length;
+    return `
+      <h1 class="h5 fw-bold mb-3">Platform overview</h1>
+      <div class="stat-row mb-3">
+        <div class="stat-box"><div class="v" style="font-size:1.1rem">${Z.fmt(k.gmv)}</div><div class="l">GMV (delivered items)</div></div>
+        <div class="stat-box"><div class="v text-success" style="font-size:1.1rem">${Z.fmt(k.platform)}</div><div class="l">Platform revenue</div></div>
+        <div class="stat-box"><div class="v">${k.delivered}/${k.orders}</div><div class="l">Delivered / all orders</div></div>
+        <div class="stat-box"><div class="v text-warning">${k.codOpen}</div><div class="l">COD awaiting settle</div></div>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="z-card h-100">
+            <div class="fw-bold mb-2">KYC queue</div>
+            <div class="d-flex justify-content-between mb-1"><span>Sellers pending</span><a href="#/sellers">${pendingS}</a></div>
+            <div class="d-flex justify-content-between"><span>Riders pending</span><a href="#/riders">${pendingR}</a></div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="z-card h-100">
+            <div class="fw-bold mb-2">COD cash held by riders</div>
+            <div class="h4 fw-800">${Z.fmt(k.codCash)}</div>
+            <a href="#/cod" class="btn btn-soft btn-sm mt-1">Review settlements</a>
+          </div>
+        </div>
+      </div>
+      <div class="mt-3">
+        <button class="btn btn-outline-secondary btn-sm" onclick="exportCSV()">Export orders CSV</button>
+        <button class="btn btn-outline-danger btn-sm ms-1" onclick="if(confirm('Reset all demo data?'))Z.reset()">Reset demo data</button>
+      </div>
+    `;
+  },
+
+  orders() {
+    const list = [...Z.db.orders].sort((a,b)=>b.t-a.t);
+    return `
+      <h1 class="h5 fw-bold mb-3">Live orders</h1>
+      <div class="table-responsive z-card p-0">
+        <table class="table table-hover mb-0">
+          <thead><tr><th>ID</th><th>Status</th><th>Pay</th><th>Seller</th><th>Rider</th><th>Total</th><th></th></tr></thead>
+          <tbody>
+            ${list.map(o => `
+              <tr>
+                <td class="fw-semibold">${o.id}</td>
+                <td>${Z.statusChip(o.status)}</td>
+                <td>${o.pay}</td>
+                <td class="small">${Z.db.sellers[o.s]?.name || o.s}</td>
+                <td class="small">${o.rider ? (Z.db.riders[o.rider]?.name || o.rider) : '—'}</td>
+                <td>${Z.fmt(o.total)}</td>
+                <td>${!['delivered','cancelled','refunded'].includes(o.status) ?
+                  `<button class="btn btn-sm btn-outline-danger" onclick="cancelOrder('${o.id}')">Cancel</button>` : ''}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  },
+
+  sellers() {
+    const list = Object.values(Z.db.sellers);
+    return `
+      <h1 class="h5 fw-bold mb-3">Sellers & KYC</h1>
+      ${list.map(s => `
+        <div class="z-card mb-2">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <div class="fw-bold">${s.name}</div>
+              <div class="small z-muted">${s.owner} · ${s.phone} · ${s.region}</div>
+              <div class="small z-muted">TIN/ID: ${s.tin || s.nida} · ${s.pay}</div>
+            </div>
+            ${Z.statusChip(s.status)}
+          </div>
+          ${s.status === 'pending' ? `
+            <div class="mt-2 d-flex gap-2">
+              <button class="btn btn-success btn-sm" onclick="setSellerStatus('${s.id}','approved')">Approve</button>
+              <button class="btn btn-outline-danger btn-sm" onclick="setSellerStatus('${s.id}','rejected')">Reject</button>
+            </div>
+          ` : `
+            <div class="mt-2">
+              <button class="btn btn-outline-secondary btn-sm" onclick="setSellerStatus('${s.id}','${s.status==='suspended'?'approved':'suspended'}')">
+                ${s.status==='suspended'?'Reinstate':'Suspend'}
+              </button>
+            </div>
+          `}
+        </div>
+      `).join('')}
+    `;
+  },
+
+  riders() {
+    const list = Object.values(Z.db.riders);
+    return `
+      <h1 class="h5 fw-bold mb-3">Riders & KYC</h1>
+      ${list.map(r => {
+        const w = Z.riderWallet(r.id);
+        return `<div class="z-card mb-2">
+          <div class="d-flex justify-content-between">
+            <div>
+              <div class="fw-bold">${r.name}</div>
+              <div class="small z-muted">${r.phone} · ${r.region} · ${r.plate}</div>
+              <div class="small z-muted">Due: ${Z.fmt(w.earned)} · COD held: ${Z.fmt(w.cashHeld)}</div>
+            </div>
+            ${Z.statusChip(r.status)}
+          </div>
+          <div class="mt-2 d-flex flex-wrap gap-2">
+            ${r.status==='pending'?`
+              <button class="btn btn-success btn-sm" onclick="setRiderStatus('${r.id}','approved')">Approve</button>
+              <button class="btn btn-outline-danger btn-sm" onclick="setRiderStatus('${r.id}','rejected')">Reject</button>
+            `:''}
+            ${w.earned > 0 ? `<button class="btn btn-primary btn-sm" onclick="payRider('${r.id}')">Record monthly payout ${Z.fmt(w.earned)}</button>` : ''}
+          </div>
+        </div>`;
+      }).join('')}
+    `;
+  },
+
+  cod() {
+    const open = Z.db.orders.filter(o => o.pay === 'COD' && o.status === 'delivered' && !o.settled);
+    return `
+      <h1 class="h5 fw-bold mb-3">COD cash settlements</h1>
+      <div class="z-card mb-3 small">
+        Riders may <b>return cash to the seller</b> or <b>deposit to ZORA</b>. Record the path taken so seller wallets unlock and platform fees clear.
+      </div>
+      ${open.length ? open.map(o => {
+        const r = Z.db.riders[o.rider];
+        const s = Z.db.sellers[o.s];
+        return `<div class="z-card mb-2">
+          <div class="fw-bold">${o.id}</div>
+          <div class="small z-muted">Rider ${r?.name || '—'} holds item+fee ${Z.fmt(o.item + o.svc)} (customer paid ${Z.fmt(o.total)} cash incl. delivery)</div>
+          <div class="small z-muted mb-2">Seller: ${s?.name}</div>
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-primary btn-sm" onclick="settleCOD('${o.id}','deposit')">Mark deposited to ZORA</button>
+            <button class="btn btn-outline-primary btn-sm" onclick="settleCOD('${o.id}','seller')">Mark returned to seller</button>
+          </div>
+        </div>`;
+      }).join('') : Z.empty('bi-check-circle', 'All COD settled', 'No delivered COD orders awaiting cash settlement.')}
+    `;
+  },
+
+  disputes() {
+    return `
+      <h1 class="h5 fw-bold mb-3">Disputes</h1>
+      ${Z.db.disputes.map(d => `
+        <div class="z-card mb-2">
+          <div class="d-flex justify-content-between">
+            <div class="fw-bold">${d.id} · ${d.order}</div>
+            ${Z.statusChip(d.status)}
+          </div>
+          <div class="small z-muted mb-1">By ${d.by} · ${Z.ago(d.t)}</div>
+          <p class="mb-2">${d.issue}</p>
+          ${d.status==='open'?`
+            <button class="btn btn-success btn-sm" onclick="resolveDispute('${d.id}')">Mark resolved</button>
+            <button class="btn btn-outline-danger btn-sm ms-1" onclick="refundOrder('${d.order}')">Refund order</button>
+          `:''}
+        </div>
+      `).join('') || Z.empty('bi-emoji-smile', 'No disputes', '')}
+    `;
+  },
+
+  config() {
+    const c = Z.db.config;
+    return `
+      <h1 class="h5 fw-bold mb-3">Fees & delivery rules</h1>
+      <div class="z-card" style="max-width:480px">
+        <div class="mb-2"><label class="form-label">Seller commission (0–1)</label>
+          <input class="form-control" id="cfg-comm" type="number" step="0.01" value="${c.commission}"></div>
+        <div class="mb-2"><label class="form-label">Customer service fee (TZS)</label>
+          <input class="form-control" id="cfg-svc" type="number" value="${c.serviceFee}"></div>
+        <div class="mb-2"><label class="form-label">Bodaboda base fare (TZS)</label>
+          <input class="form-control" id="cfg-base" type="number" value="${c.baseFare}"></div>
+        <div class="mb-2"><label class="form-label">Per-km rate (TZS)</label>
+          <input class="form-control" id="cfg-km" type="number" value="${c.perKm}"></div>
+        <div class="mb-2"><label class="form-label">Free delivery above (TZS)</label>
+          <input class="form-control" id="cfg-free" type="number" value="${c.freeAbove}"></div>
+        <div class="mb-3"><label class="form-label">Inter-city courier flat (TZS)</label>
+          <input class="form-control" id="cfg-inter" type="number" value="${c.intercity}"></div>
+        <button class="btn btn-primary w-100" onclick="saveConfig(this)">Save configuration</button>
+      </div>
+      <p class="small z-muted mt-3">Sellers remain on a free plan — commission is the only seller charge.</p>
+    `;
+  }
+};
+
+function setSellerStatus(id, st) {
+  Z.db.sellers[id].status = st;
+  Z.save();
+  Z.toast('Seller ' + st);
+  location.hash = '#/sellers';
+}
+function setRiderStatus(id, st) {
+  Z.db.riders[id].status = st;
+  Z.save();
+  Z.toast('Rider ' + st);
+  location.hash = '#/riders';
+}
+function payRider(id) {
+  const w = Z.riderWallet(id);
+  if (w.earned <= 0) return;
+  Z.db.riders[id].paid = (Z.db.riders[id].paid || 0) + w.earned;
+  Z.save();
+  Z.toast('Monthly payout recorded');
+  location.hash = '#/riders';
+}
+function settleCOD(id, how) {
+  const o = Z.db.orders.find(x => x.id === id);
+  if (!o) return;
+  o.settled = true;
+  o.cashReturn = how;
+  Z.db.settlements.push({ order: id, how, t: Date.now() });
+  Z.save();
+  Z.toast(how === 'deposit' ? 'Recorded ZORA deposit' : 'Recorded return to seller');
+  location.hash = '#/cod';
+}
+function resolveDispute(id) {
+  const d = Z.db.disputes.find(x => x.id === id);
+  if (d) { d.status = 'resolved'; Z.save(); Z.toast('Dispute resolved'); }
+  location.hash = '#/disputes';
+}
+function refundOrder(oid) {
+  const o = Z.db.orders.find(x => x.id === oid);
+  if (o) { o.status = 'refunded'; Z.save(); Z.toast('Order refunded'); }
+  location.hash = '#/disputes';
+}
+function cancelOrder(id) {
+  const o = Z.db.orders.find(x => x.id === id);
+  if (o) { o.status = 'cancelled'; Z.save(); Z.toast('Order cancelled'); }
+  location.hash = '#/orders';
+}
+async function saveConfig(btn) {
+  await Z.withLoading(btn, () => {
+    Z.db.config.commission = Math.min(1, Math.max(0, +Z.$('#cfg-comm').value || 0));
+    Z.db.config.serviceFee = +Z.$('#cfg-svc').value || 0;
+    Z.db.config.baseFare = +Z.$('#cfg-base').value || 0;
+    Z.db.config.perKm = +Z.$('#cfg-km').value || 0;
+    Z.db.config.freeAbove = +Z.$('#cfg-free').value || 0;
+    Z.db.config.intercity = +Z.$('#cfg-inter').value || 0;
+    Z.save();
+    Z.toast('Configuration saved');
+  });
+}
+function exportCSV() {
+  const rows = [['id','status','pay','item','delivery','service','total','seller','rider','region']];
+  Z.db.orders.forEach(o => rows.push([o.id,o.status,o.pay,o.item,o.del,o.svc,o.total,o.s,o.rider||'',o.region]));
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'zora-orders.csv';
+  a.click();
+}
+
+Z.router(views, 'home', (name) => {
+  Z.$$('[data-nav]').forEach(a => a.classList.toggle('active', a.getAttribute('data-nav') === name));
+  Z.$$('.z-tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
+});
+</script>
+</body>
+</html>

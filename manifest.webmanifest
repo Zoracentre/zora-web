@@ -1,0 +1,10 @@
+{
+  "name": "ZORA",
+  "short_name": "ZORA",
+  "description": "Everyday essentials. Delivered with trust.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0c2037",
+  "theme_color": "#1a4d7a",
+  "lang": "en"
+}

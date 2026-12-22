@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ZORA — Everyday essentials. Delivered with trust.</title>
+<link rel="icon" href="shared/img/logo-final.png">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="shared/zora.css" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+<div id="splash-root"></div>
+
+<div class="app-shell" id="app-shell" style="display:none">
+  <header class="z-nav">
+    <div class="container">
+      <div class="nav-inner">
+        <a class="z-brand" href="#/shop" onclick="goShop(event)">
+          <img class="logo-img" src="shared/img/logo-final.png" alt="ZORA">
+          <span class="word d-none d-sm-inline">ZORA<small>Delivered with trust</small></span>
+        </a>
+
+        <div class="nav-links desktop-only">
+          <a class="nav-link-btn" href="#/shop" onclick="goShop(event)">Shop</a>
+          <a class="nav-link-btn partner" href="seller/index.html"><i class="bi bi-shop"></i> Become a Seller</a>
+          <a class="nav-link-btn partner" href="rider/index.html"><i class="bi bi-scooter"></i> Bodaboda</a>
+        </div>
+
+        <div class="nav-actions">
+          <button type="button" class="btn btn-soft btn-icon" id="btn-cart" title="Cart" onclick="openCart()">
+            <i class="bi bi-bag"></i>
+            <span class="badge-count" id="cart-badge" style="display:none">0</span>
+          </button>
+          <a href="#/account" class="btn btn-primary btn-sm">
+            <i class="bi bi-person"></i><span class="d-none d-md-inline ms-1">Account</span>
+          </a>
+        </div>
+      </div>
+      <div class="partner-mobile-row">
+        <a class="nav-link-btn partner" href="seller/index.html"><i class="bi bi-shop"></i> Become a Seller</a>
+        <a class="nav-link-btn partner" href="rider/index.html"><i class="bi bi-scooter"></i> Bodaboda / Rider</a>
+        <a class="nav-link-btn partner" href="admin/index.html"><i class="bi bi-shield"></i> Admin</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <div class="container py-3" id="app"></div>
+  </main>
+
+  <nav class="z-tabs" id="tabs">
+    <a href="#/shop" data-tab="shop" onclick="goShop(event)"><i class="bi bi-house"></i>Shop</a>
+    <a href="#/orders" data-tab="orders"><i class="bi bi-box-seam"></i>Orders</a>
+    <a href="javascript:void(0)" data-tab="cart" onclick="openCart()"><i class="bi bi-bag"></i>Cart</a>
+    <a href="#/account" data-tab="account"><i class="bi bi-person"></i>Account</a>
+  </nav>
+
+  <div id="site-footer" class="d-none d-lg-block"></div>
+</div>
+
+<!-- Cart offcanvas -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="cartDrawer" aria-labelledby="cartDrawerLabel">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title fw-bold" id="cartDrawerLabel"><i class="bi bi-bag me-2"></i>Your cart</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body d-flex flex-column p-0">
+    <div class="flex-grow-1 p-3" id="cart-drawer-body"></div>
+    <div class="border-top p-3" id="cart-drawer-foot"></div>
+  </div>
+</div>
+
+<!-- Product modal -->
+<div class="modal fade" id="prodModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="prodModalTitle">Product</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="prodModalBody"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="shared/zora.js"></script>
+<script>
+const CATS = ['All','Fashion','Food','Electronics','Safari','Shoes','Home'];
+let shopState = { cat: 'All', q: '' };
+let cartDrawer, prodModal;
+
+function cartCount(){ return Z.db.cart.reduce((a,c)=>a+c.q,0); }
+function refreshBadge(){
+  const n = cartCount();
+  const b = Z.$('#cart-badge');
+  if(b){ b.style.display = n?'grid':'none'; b.textContent = n; }
+  renderCartSurfaces();
+}
+function me(){ const ph=Z.sess().customer; return ph?Z.db.customers[ph]:null; }
+function requireAuth(next){
+  if(Z.sess().customer) return true;
+  Z.setSess('afterLogin', next||location.hash);
+  location.hash = '#/login';
+  return false;
+}
+function goShop(e){ if(e) e.preventDefault(); location.hash = '#/shop'; }
+
+function filteredProducts(){
+  let list = Z.db.products.slice();
+  if(shopState.cat && shopState.cat !== 'All') list = list.filter(p=>p.cat===shopState.cat);
+  if(shopState.q){
+    const q = shopState.q.toLowerCase();
+    list = list.filter(p=>(p.name+p.brand+p.cat+p.desc).toLowerCase().includes(q));
+  }
+  return list;
+}
+
+function prodCard(p){
+  return `<div class="prod-card">
+    <div class="thumb-wrap" onclick="openProduct(${p.id})">
+      <img class="thumb" src="${Z.img(p.img)}" alt="">
+    </div>
+    <div class="body">
+      <div class="seller">${p.brand} · ${p.region}</div>
+      <div class="fw-semibold text-sm line-clamp-2" style="cursor:pointer" onclick="openProduct(${p.id})">${p.name}</div>
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="price">${Z.fmt(p.p)}</span>
+        <span class="small">${Z.stars(p.rating)}</span>
+      </div>
+      <button class="add-btn" ${p.stock<1?'disabled':''} onclick="addToCart(${p.id}, this)">
+        <i class="bi bi-bag-plus"></i> ${p.stock<1?'Out of stock':'Add to cart'}
+      </button>
+    </div>
+  </div>`;
+}
+
+function cartLinesHtml(){
+  const cart = Z.db.cart;
+  if(!cart.length) return Z.empty('bi-bag','Cart is empty','Add products from the shop.');
+  const region = me()?.region || 'Dar es Salaam';
+  const groups = Z.quote(cart, region);
+  return groups.map(g=>`
+    <div class="mb-2">
+      <div class="small fw-bold mb-1">${g.sel.name}</div>
+      ${g.lines.map(l=>`
+        <div class="cart-line">
+          <img src="${Z.img(l.p.img)}" alt="">
+          <div class="flex-grow-1 min-w-0">
+            <div class="text-sm fw-semibold line-clamp-2">${l.p.name}</div>
+            <div class="small z-muted">${Z.fmt(l.p.p)}</div>
+            <div class="qty-ctrl mt-1">
+              <button type="button" onclick="changeQty(${l.id},-1)">−</button>
+              <span class="fw-bold px-1">${l.q}</span>
+              <button type="button" onclick="changeQty(${l.id},1)">+</button>
+            </div>
+          </div>
+          <div class="fw-bold text-sm">${Z.fmt(l.p.p*l.q)}</div>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+
+function cartTotals(){
+  const cart = Z.db.cart;
+  if(!cart.length) return null;
+  const region = me()?.region || 'Dar es Salaam';
+  const groups = Z.quote(cart, region);
+  const sub = groups.reduce((a,g)=>a+g.item,0);
+  const del = groups.reduce((a,g)=>a+g.del,0);
+  const svc = groups[0]?.svc || 0;
+  return { sub, del, svc, total: sub+del+svc, groups };
+}
+
+function cartFootHtml(){
+  const t = cartTotals();
+  if(!t) return '';
+  return `
+    <div class="small d-flex justify-content-between mb-1"><span class="z-muted">Subtotal</span><span>${Z.fmt(t.sub)}</span></div>
+    <div class="small d-flex justify-content-between mb-1"><span class="z-muted">Delivery</span><span>${Z.fmt(t.del)}</span></div>
+    <div class="small d-flex justify-content-between mb-2"><span class="z-muted">Service fee</span><span>${Z.fmt(t.svc)}</span></div>
+    <div class="d-flex justify-content-between fw-bold mb-3"><span>Total</span><span>${Z.fmt(t.total)}</span></div>
+    <button class="btn btn-primary w-100 btn-lg" onclick="goCheckoutFromCart()">Checkout</button>
+    <p class="small z-muted text-center mt-2 mb-0">Pay only the exact total shown.</p>
+  `;
+}
+
+function renderCartSurfaces(){
+  const body = Z.$('#cart-drawer-body');
+  const foot = Z.$('#cart-drawer-foot');
+  if(body) body.innerHTML = cartLinesHtml();
+  if(foot) foot.innerHTML = cartFootHtml();
+  const panel = Z.$('#shop-cart-panel-body');
+  const panelFoot = Z.$('#shop-cart-panel-foot');
+  if(panel) panel.innerHTML = cartLinesHtml();
+  if(panelFoot) panelFoot.innerHTML = cartFootHtml();
+}
+
+function openCart(){
+  renderCartSurfaces();
+  cartDrawer.show();
+}
+
+function goCheckoutFromCart(){
+  if(!Z.db.cart.length){ Z.toast('Cart is empty'); return; }
+  cartDrawer.hide();
+  if(!requireAuth('#/checkout')) return;
+  location.hash = '#/checkout';
+}
+
+/* ---------- Views (SPA — shell never reloads) ---------- */
+const views = {
+  shop(){
+    const list = filteredProducts();
+    return `
+      <div class="shop-layout">
+        <div>
+          <div class="z-hero mb-3">
+            <div class="position-relative" style="z-index:1">
+              <div class="text-uppercase small opacity-75 mb-1" style="letter-spacing:.08em">Tanzania marketplace</div>
+              <h1 class="z-display h4 mb-2 text-white">Shop local.<br>Delivered with trust.</h1>
+              <p class="mb-0 opacity-90 small" style="max-width:360px">${Z.brand.motto}</p>
+            </div>
+          </div>
+
+          <div class="search-bar mb-3">
+            <i class="bi bi-search"></i>
+            <input id="shop-search" value="${shopState.q.replace(/"/g,'&quot;')}" placeholder="Search products, brands…"
+              oninput="onSearchInput(this.value)">
+          </div>
+
+          <div class="cat-scroll mb-3" id="cat-bar">
+            ${CATS.map(c=>`<button type="button" class="cat-pill ${shopState.cat===c?'active':''}" onclick="setCat('${c}')">${c}</button>`).join('')}
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="h6 fw-bold mb-0">${shopState.cat==='All'?'All products':shopState.cat}
+              <span class="z-muted fw-normal">· ${list.length}</span>
+            </h2>
+            ${shopState.cat!=='All'||shopState.q?`<button class="btn btn-soft btn-sm" onclick="clearFilters()">Clear filters</button>`:''}
+          </div>
+
+          <div id="prod-grid-wrap">
+            ${list.length?`<div class="prod-grid">${list.map(p=>prodCard(p)).join('')}</div>`
+              :Z.empty('bi-search','No products match','Try another category or search term.','<button class="btn btn-primary btn-sm" onclick="clearFilters()">Clear filters</button>')}
+          </div>
+        </div>
+
+        <aside class="shop-cart-panel d-none d-xl-block">
+          <div class="z-card">
+            <div class="fw-bold mb-2"><i class="bi bi-bag me-1"></i> Cart summary</div>
+            <div class="cart-body" id="shop-cart-panel-body"></div>
+            <div class="mt-2" id="shop-cart-panel-foot"></div>
+          </div>
+          <div class="z-card mt-3 small">
+            <div class="fw-bold mb-2">Partner with ZORA</div>
+            <a class="btn btn-gold btn-sm w-100 mb-2" href="seller/index.html"><i class="bi bi-shop me-1"></i> Become a Seller</a>
+            <a class="btn btn-soft btn-sm w-100" href="rider/index.html"><i class="bi bi-scooter me-1"></i> Ride as Bodaboda</a>
+          </div>
+        </aside>
+      </div>
+    `;
+  },
+
+  checkout(){
+    if(!requireAuth('#/checkout')) return '<div class="text-center py-5">Redirecting…</div>';
+    if(!Z.db.cart.length){ setTimeout(()=>location.hash='#/shop',50); return ''; }
+    const u = me();
+    const t = cartTotals();
+    return `
+      <div class="mx-auto" style="max-width:560px">
+        <div class="d-flex align-items-center gap-2 mb-3">
+          <button class="btn btn-soft btn-sm" onclick="location.hash='#/shop'"><i class="bi bi-arrow-left"></i></button>
+          <h1 class="h5 fw-bold mb-0">Checkout</h1>
+        </div>
+        <div class="z-card mb-3">
+          <div class="fw-bold small mb-1">Deliver to</div>
+          <div>${u.name}</div>
+          <div class="small z-muted">${u.addr}</div>
+          <div class="small z-muted">${u.region} · ${u.phone}</div>
+        </div>
+        <div class="z-card mb-3">
+          <div class="fw-bold small mb-2">Payment</div>
+          ${['M-Pesa','Tigo Pesa','Airtel Money','HaloPesa','Card / Bank','COD'].map((m,i)=>`
+            <label class="d-flex align-items-center gap-2 p-2 rounded border mb-2" style="cursor:pointer">
+              <input type="radio" name="pay" value="${m}" ${i===0?'checked':''}>
+              <span class="fw-semibold text-sm">${m==='COD'?'Cash on Delivery':m}</span>
+            </label>`).join('')}
+        </div>
+        <div class="z-card mb-3">
+          <div class="small d-flex justify-content-between mb-1"><span class="z-muted">Items</span><span>${Z.fmt(t.sub)}</span></div>
+          <div class="small d-flex justify-content-between mb-1"><span class="z-muted">Delivery</span><span>${Z.fmt(t.del)}</span></div>
+          <div class="small d-flex justify-content-between mb-2"><span class="z-muted">Service fee</span><span>${Z.fmt(t.svc)}</span></div>
+          <div class="fw-bold d-flex justify-content-between fs-5"><span>Total due</span><span>${Z.fmt(t.total)}</span></div>
+        </div>
+        <button class="btn btn-primary btn-lg w-100" onclick="placeOrder(this)">Place order · ${Z.fmt(t.total)}</button>
+      </div>`;
+  },
+
+  orders(){
+    if(!requireAuth('#/orders')) return '<div class="text-center py-5">Redirecting…</div>';
+    const list = Z.db.orders.filter(o=>o.cust===Z.sess().customer).sort((a,b)=>b.t-a.t);
+    if(!list.length) return Z.empty('bi-box-seam','No orders yet','When you place an order it appears here.','<button class="btn btn-primary" onclick="location.hash=\'#/shop\'">Shop now</button>');
+    return `
+      <h1 class="h5 fw-bold mb-3">My orders</h1>
+      <div class="d-flex flex-column gap-2">
+        ${list.map(o=>{
+          const seller=Z.db.sellers[o.s];
+          return `<div class="z-card hover-lift" style="cursor:pointer" onclick="location.hash='#/order/${o.id}'">
+            <div class="d-flex justify-content-between mb-1"><span class="fw-bold">${o.id}</span>${Z.statusChip(o.status)}</div>
+            <div class="small z-muted mb-1">${seller?.name||''} · ${Z.ago(o.t)}</div>
+            <div class="d-flex justify-content-between"><span class="small">${o.pay}</span><span class="fw-bold">${Z.fmt(o.total)}</span></div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  },
+
+  order(id){
+    if(!requireAuth('#/order/'+id)) return '';
+    const o=Z.db.orders.find(x=>x.id===id);
+    if(!o||o.cust!==Z.sess().customer) return Z.empty('bi-exclamation-circle','Order not found');
+    const seller=Z.db.sellers[o.s];
+    const rider=o.rider?Z.db.riders[o.rider]:null;
+    const order=['placed','accepted','packed','picked','delivered'];
+    const idx=order.indexOf(o.status);
+    const steps=[{k:'placed',l:'Order placed'},{k:'accepted',l:'Seller accepted'},{k:'packed',l:'Packed · Ready'},{k:'picked',l:'In transit'},{k:'delivered',l:'Delivered'}];
+    return `
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <button class="btn btn-soft btn-sm" onclick="location.hash='#/orders'"><i class="bi bi-arrow-left"></i></button>
+        <h1 class="h5 fw-bold mb-0">${o.id}</h1>${Z.statusChip(o.status)}
+      </div>
+      <div class="z-card mb-3">
+        ${steps.map((s,i)=>{
+          const done=idx>=i||o.status==='delivered';
+          const active=order[idx]===s.k;
+          return `<div class="z-step ${done?'done':''} ${active?'active':''}"><div class="n">${done?'✓':i+1}</div>
+            <div><div class="fw-semibold text-sm">${s.l}</div></div></div>`;
+        }).join('')}
+      </div>
+      <div class="z-card mb-3">
+        ${o.items.map(it=>{const p=Z.prod(it.id);return `<div class="d-flex gap-2 align-items-center mb-2">
+          <img src="${Z.img(p?.img)}" width="48" height="48" class="rounded" style="object-fit:cover">
+          <div class="flex-grow-1"><div class="text-sm fw-semibold">${p?.name}</div><div class="small z-muted">×${it.q}</div></div>
+          <div class="fw-bold text-sm">${Z.fmt((p?.p||0)*it.q)}</div></div>`;}).join('')}
+        <hr>
+        <div class="small d-flex justify-content-between"><span class="z-muted">Delivery</span><span>${Z.fmt(o.del)}</span></div>
+        <div class="small d-flex justify-content-between"><span class="z-muted">Service fee</span><span>${Z.fmt(o.svc)}</span></div>
+        <div class="fw-bold d-flex justify-content-between mt-1"><span>Total</span><span>${Z.fmt(o.total)}</span></div>
+        <div class="small z-muted mt-1">Paid via ${o.pay}</div>
+      </div>
+      <div class="z-card mb-3">
+        <div class="fw-bold small mb-1">Delivery</div>
+        <div class="text-sm">${o.addr}</div>
+        <div class="small z-muted">${o.region}</div>
+        ${rider?`<div class="mt-2 small">Rider: <b>${rider.name}</b> · ${rider.plate}</div>`:''}
+        <div class="small z-muted mt-1">Seller: ${seller?.name||''}</div>
+      </div>
+      ${['picked','packed'].includes(o.status)?`
+        <div class="z-card mb-3 border-primary">
+          <div class="fw-bold mb-1">Confirm delivery</div>
+          <p class="small z-muted mb-2">Enter the 4-digit Delivery OTP when your package arrives.</p>
+          <div class="alert alert-light border small mb-2">Demo OTP: <b>${o.otp}</b></div>
+          <div class="input-group">
+            <input class="form-control" id="del-otp" maxlength="4" placeholder="4-digit OTP" inputmode="numeric">
+            <button class="btn btn-primary" onclick="confirmDelivery('${o.id}',this)">Confirm</button>
+          </div>
+        </div>`:''}
+      ${o.status==='delivered'?`<div class="z-card mb-3"><div class="text-success fw-bold"><i class="bi bi-check-circle me-1"></i>Delivered successfully</div></div>`:''}
+    `;
+  },
+
+  login(){
+    return `<div class="mx-auto" style="max-width:420px">
+      <h1 class="h4 fw-bold mb-1">Welcome back</h1>
+      <p class="z-muted small mb-4">Sign in with phone + SMS OTP.</p>
+      <div class="z-card">
+        <label class="form-label">Phone number</label>
+        <div class="input-group mb-3"><span class="input-group-text">+255</span>
+          <input class="form-control" id="login-phone" value="0712000001" inputmode="tel"></div>
+        <button class="btn btn-primary w-100 btn-lg" onclick="startLogin(this)">Send OTP</button>
+        <p class="small text-center mt-3 mb-0">New here? <a href="#/register">Create an account</a></p>
+      </div>
+      <div class="z-card mt-3 small z-muted"><b>Demo:</b> OTP is always <code>123456</code>.</div>
+    </div>`;
+  },
+
+  otp(){
+    const phone=Z.sess().pendingPhone||'';
+    return `<div class="mx-auto" style="max-width:420px">
+      <h1 class="h4 fw-bold mb-1">Enter OTP</h1>
+      <p class="z-muted small mb-4">Code sent to <b>${phone}</b></p>
+      <div class="z-card text-center">
+        ${Z.otpForm('login')}
+        <p class="small z-muted mt-3">Demo: <b>123456</b></p>
+        <button class="btn btn-primary w-100 btn-lg mt-2" onclick="verifyLogin(this)">Verify & continue</button>
+        <button class="btn btn-link btn-sm mt-2" onclick="location.hash='#/login'">Change number</button>
+      </div>
+    </div>`;
+  },
+
+  register(){
+    return `<div class="mx-auto" style="max-width:480px">
+      <h1 class="h4 fw-bold mb-1">Create account</h1>
+      <p class="z-muted small mb-4">Phone-verified. Address required for delivery.</p>
+      <div class="z-card">
+        <div class="mb-3"><label class="form-label">Full name *</label><input class="form-control" id="reg-name"></div>
+        <div class="mb-3"><label class="form-label">Phone *</label>
+          <div class="input-group"><span class="input-group-text">+255</span><input class="form-control" id="reg-phone" inputmode="tel"></div></div>
+        <div class="mb-3"><label class="form-label">Delivery address *</label><input class="form-control" id="reg-addr"></div>
+        <div class="mb-3"><label class="form-label">Region *</label>
+          <select class="form-select" id="reg-region">${['Dar es Salaam','Arusha','Mwanza','Zanzibar','Dodoma','Mbeya'].map(r=>`<option>${r}</option>`).join('')}</select></div>
+        <div class="row g-2 mb-3">
+          <div class="col-6"><label class="form-label">Email</label><input class="form-control" id="reg-email" type="email"></div>
+          <div class="col-6"><label class="form-label">Gender</label>
+            <select class="form-select" id="reg-gender"><option value="">—</option><option>Female</option><option>Male</option><option>Other</option></select></div>
+        </div>
+        <button class="btn btn-primary w-100 btn-lg" onclick="startRegister(this)">Continue · Verify phone</button>
+        <p class="small text-center mt-3 mb-0">Have an account? <a href="#/login">Sign in</a></p>
+      </div>
+    </div>`;
+  },
+
+  account(){
+    const u=me();
+    if(!u){
+      return `<div class="text-center py-4">
+        <img src="shared/img/logo-final.png" alt="" width="64" height="64" class="rounded-3 mb-3 shadow-sm" style="object-fit:cover">
+        <h1 class="h5 fw-bold">Your account</h1>
+        <p class="z-muted mb-3">Sign in to track orders and manage your profile.</p>
+        <a class="btn btn-primary me-2" href="#/login">Sign in</a>
+        <a class="btn btn-outline-primary" href="#/register">Register</a>
+      </div>
+      <div class="z-card mt-3">
+        <a href="seller/index.html" class="d-flex justify-content-between py-2 text-dark text-decoration-none border-bottom"><span><i class="bi bi-shop me-2 text-primary"></i>Become a Seller</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="rider/index.html" class="d-flex justify-content-between py-2 text-dark text-decoration-none border-bottom"><span><i class="bi bi-scooter me-2 text-primary"></i>Become a Bodaboda</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="pages/about.html" class="d-flex justify-content-between py-2 text-dark text-decoration-none border-bottom"><span>About ZORA</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="pages/terms.html" class="d-flex justify-content-between py-2 text-dark text-decoration-none border-bottom"><span>Terms</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="pages/privacy.html" class="d-flex justify-content-between py-2 text-dark text-decoration-none"><span>Privacy</span><i class="bi bi-chevron-right z-muted"></i></a>
+      </div>`;
+    }
+    return `
+      <div class="z-card mb-3">
+        <div class="d-flex align-items-center gap-3">
+          <img src="shared/img/logo-final.png" width="48" height="48" class="rounded-3" style="object-fit:cover" alt="">
+          <div><div class="fw-bold">${u.name}</div><div class="small z-muted">${u.phone}</div><div class="small z-muted">${u.addr}</div></div>
+        </div>
+      </div>
+      <div class="z-card mb-3 p-0 overflow-hidden">
+        <a href="#/orders" class="d-flex justify-content-between align-items-center px-3 py-3 text-dark text-decoration-none border-bottom"><span><i class="bi bi-box-seam me-2 text-primary"></i>My orders</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="javascript:void(0)" onclick="openCart()" class="d-flex justify-content-between align-items-center px-3 py-3 text-dark text-decoration-none border-bottom"><span><i class="bi bi-bag me-2 text-primary"></i>Cart</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="seller/index.html" class="d-flex justify-content-between align-items-center px-3 py-3 text-dark text-decoration-none border-bottom"><span><i class="bi bi-shop me-2 text-primary"></i>Become a Seller</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="rider/index.html" class="d-flex justify-content-between align-items-center px-3 py-3 text-dark text-decoration-none border-bottom"><span><i class="bi bi-scooter me-2 text-primary"></i>Bodaboda</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="pages/about.html" class="d-flex justify-content-between align-items-center px-3 py-3 text-dark text-decoration-none border-bottom"><span>About</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="pages/terms.html" class="d-flex justify-content-between align-items-center px-3 py-3 text-dark text-decoration-none border-bottom"><span>Terms</span><i class="bi bi-chevron-right z-muted"></i></a>
+        <a href="pages/privacy.html" class="d-flex justify-content-between align-items-center px-3 py-3 text-dark text-decoration-none"><span>Privacy</span><i class="bi bi-chevron-right z-muted"></i></a>
+      </div>
+      <button class="btn btn-outline-danger w-100" onclick="logout()">Sign out</button>
+      <button class="btn btn-link btn-sm w-100 mt-2 z-muted" onclick="if(confirm('Reset all demo data?'))Z.reset()">Reset demo data</button>`;
+  }
+};
+
+/* ---------- Shop filters (in-place, no page wipe) ---------- */
+function setCat(c){
+  shopState.cat = c;
+  if(location.hash.replace(/^#\/?/,'').split('/')[0] !== 'shop'){
+    location.hash = '#/shop';
+    return;
+  }
+  refreshShopGrid();
+}
+function onSearchInput(v){
+  shopState.q = v;
+  refreshShopGrid();
+}
+function clearFilters(){
+  shopState = { cat:'All', q:'' };
+  refreshShopGrid();
+  const inp = Z.$('#shop-search'); if(inp) inp.value='';
+}
+function refreshShopGrid(){
+  /* Update pills */
+  Z.$$('#cat-bar .cat-pill').forEach(el=>{
+    el.classList.toggle('active', el.textContent.trim()===shopState.cat);
+  });
+  const list = filteredProducts();
+  const wrap = Z.$('#prod-grid-wrap');
+  if(!wrap) return;
+  wrap.innerHTML = list.length
+    ? `<div class="prod-grid">${list.map(p=>prodCard(p)).join('')}</div>`
+    : Z.empty('bi-search','No products match','Try another category or search.','<button class="btn btn-primary btn-sm" onclick="clearFilters()">Clear filters</button>');
+  /* title count */
+  const h = document.querySelector('.shop-layout h2.h6');
+  if(h) h.innerHTML = `${shopState.cat==='All'?'All products':shopState.cat} <span class="z-muted fw-normal">· ${list.length}</span>`;
+}
+
+/* ---------- Product modal ---------- */
+function openProduct(id){
+  const p = Z.prod(id); if(!p) return;
+  const seller = Z.db.sellers[p.s];
+  Z.$('#prodModalTitle').textContent = p.name;
+  Z.$('#prodModalBody').innerHTML = `
+    <div class="row g-3">
+      <div class="col-md-5"><img class="prod-modal-img" src="${Z.img(p.img)}" alt=""></div>
+      <div class="col-md-7">
+        <div class="small z-muted mb-1">${p.brand} · ${p.region}</div>
+        <div class="h4 fw-bold mb-2">${p.name}</div>
+        <div class="mb-2">${Z.stars(p.rating)} <span class="small z-muted">${p.rating}</span></div>
+        <div class="h3 fw-800 mb-2" style="color:var(--z-navy)">${Z.fmt(p.p)}</div>
+        <div class="mb-3">${p.stock>0?Z.chip(p.stock+' in stock','success'):Z.chip('Out of stock','danger')} ${Z.chip(p.cat)}</div>
+        <p class="text-sm mb-3">${p.desc}</p>
+        <div class="z-card z-card-sm mb-3">
+          <div class="small fw-bold">Sold by ${seller.name}</div>
+          <div class="small z-muted">${seller.region} · Verified seller</div>
+        </div>
+        <button class="btn btn-primary btn-lg w-100" ${p.stock<1?'disabled':''} onclick="addToCart(${p.id}, this); bootstrap.Modal.getInstance(document.getElementById('prodModal')).hide();">
+          <i class="bi bi-bag-plus me-1"></i> Add to cart
+        </button>
+      </div>
+    </div>`;
+  prodModal.show();
+}
+
+/* ---------- Cart actions ---------- */
+async function addToCart(id, btn){
+  await Z.withLoading(btn, ()=>{
+    const row = Z.db.cart.find(c=>c.id==id);
+    if(row) row.q++; else Z.db.cart.push({id:+id,q:1});
+    Z.save(); refreshBadge(); Z.toast('Added to cart');
+  });
+}
+function changeQty(id,d){
+  const row=Z.db.cart.find(c=>c.id==id); if(!row) return;
+  row.q+=d; if(row.q<1) Z.db.cart=Z.db.cart.filter(c=>c.id!=id);
+  Z.save(); refreshBadge();
+}
+async function placeOrder(btn){
+  await Z.withLoading(btn,()=>{
+    const u=me();
+    const pay=document.querySelector('input[name="pay"]:checked')?.value||'M-Pesa';
+    const groups=Z.quote(Z.db.cart,u.region);
+    groups.forEach(g=>{
+      const o={id:'Z-'+(1000+Z.db.orders.length+1),cust:u.phone,s:g.sid,
+        items:g.lines.map(l=>({id:l.id,q:l.q})),item:g.item,del:g.del,svc:g.svc,
+        total:g.item+g.del+g.svc,pay,region:u.region,addr:u.addr,status:'placed',t:Date.now(),
+        rider:null,pin:Z.rnd(4),otp:Z.rnd(4),settled:false,cashReturn:null};
+      Z.db.orders.unshift(o);
+      g.lines.forEach(l=>{const p=Z.prod(l.id); if(p) p.stock=Math.max(0,p.stock-l.q);});
+    });
+    Z.db.cart=[]; Z.save(); refreshBadge(); Z.toast('Order placed!'); location.hash='#/orders';
+  });
+}
+async function confirmDelivery(id,btn){
+  const code=Z.$('#del-otp')?.value?.trim();
+  const o=Z.db.orders.find(x=>x.id===id); if(!o) return;
+  if(code!==o.otp){ Z.toast('Incorrect OTP'); return; }
+  await Z.withLoading(btn,()=>{ o.status='delivered'; if(o.pay!=='COD') o.settled=true; Z.save(); Z.toast('Delivery confirmed'); location.hash='#/order/'+id; });
+}
+async function startLogin(btn){
+  let phone=Z.$('#login-phone').value.replace(/\D/g,''); if(phone.length===9) phone='0'+phone;
+  if(phone.length<10){ Z.toast('Enter a valid phone'); return; }
+  await Z.withLoading(btn,()=>{ Z.setSess('pendingPhone',phone); Z.setSess('authMode','login'); location.hash='#/otp'; });
+}
+async function startRegister(btn){
+  const name=Z.$('#reg-name').value.trim();
+  let phone=Z.$('#reg-phone').value.replace(/\D/g,''); if(phone.length===9) phone='0'+phone;
+  const addr=Z.$('#reg-addr').value.trim(); const region=Z.$('#reg-region').value;
+  if(!name||phone.length<10||!addr){ Z.toast('Fill required fields'); return; }
+  await Z.withLoading(btn,()=>{
+    Z.setSess('pendingPhone',phone); Z.setSess('authMode','register');
+    Z.setSess('regData',{name,phone,addr,region,email:Z.$('#reg-email').value.trim(),gender:Z.$('#reg-gender').value});
+    location.hash='#/otp';
+  });
+}
+async function verifyLogin(btn){
+  const code=Z.$$('#login-row input').map(i=>i.value).join('');
+  if(code!==Z.rules.otpDemo){ Z.toast('Invalid OTP — use 123456'); return; }
+  await Z.withLoading(btn,()=>{
+    const phone=Z.sess().pendingPhone; const mode=Z.sess().authMode;
+    if(mode==='register'){
+      const d=Z.sess().regData||{};
+      Z.db.customers[phone]={phone,name:d.name,addr:d.addr,region:d.region,email:d.email||'',gender:d.gender||''};
+      Z.save();
+    } else if(!Z.db.customers[phone]){ Z.toast('No account — please register'); location.hash='#/register'; return; }
+    Z.setSess('customer',phone); Z.setSess('pendingPhone',null); Z.setSess('regData',null);
+    const next=Z.sess().afterLogin||'#/shop'; Z.setSess('afterLogin',null);
+    Z.toast('Signed in'); location.hash=next;
+  });
+}
+function logout(){ Z.setSess('customer',null); Z.toast('Signed out'); location.hash='#/account'; }
+
+/* ---------- Boot ---------- */
+Z.mountSplash('#splash-root', ()=>{
+  Z.$('#app-shell').style.display='';
+  Z.$('#site-footer').innerHTML=Z.footer('');
+  cartDrawer=new bootstrap.Offcanvas(Z.$('#cartDrawer'));
+  prodModal=new bootstrap.Modal(Z.$('#prodModal'));
+  refreshBadge();
+  /* default route */
+  if(!location.hash || location.hash==='#') location.hash='#/shop';
+  Z.router({
+    shop: views.shop,
+    home: views.shop,
+    categories: views.shop,
+    checkout: views.checkout,
+    orders: views.orders,
+    order: views.order,
+    login: views.login,
+    otp: views.otp,
+    register: views.register,
+    account: views.account
+  }, 'shop', (name)=>{
+    refreshBadge();
+    const tab = (name==='home'||name==='categories') ? 'shop' : name;
+    Z.$$('#tabs a').forEach(a=>a.classList.toggle('active', a.dataset.tab===tab));
+    if(name==='otp') Z.bindOtp('login');
+    if(name==='shop'||name==='home'||name==='categories') renderCartSurfaces();
+  });
+});
+</script>
+</body>
+</html>

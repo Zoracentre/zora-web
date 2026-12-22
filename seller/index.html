@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ZORA Seller Hub</title>
+<link rel="icon" href="../shared/img/logo-final.png">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="../shared/zora.css" rel="stylesheet">
+</head>
+<body>
+<div class="dash-layout">
+  <aside class="dash-side d-none d-lg-flex flex-column">
+    <div class="brand"><img src="../shared/img/logo-final.png" alt="ZORA"> Seller Hub</div>
+    <a href="#/home" data-nav="home"><i class="bi bi-speedometer2"></i> Dashboard</a>
+    <a href="#/orders" data-nav="orders"><i class="bi bi-box-seam"></i> Orders</a>
+    <a href="#/products" data-nav="products"><i class="bi bi-tags"></i> Products</a>
+    <a href="#/wallet" data-nav="wallet"><i class="bi bi-wallet2"></i> Wallet & payouts</a>
+    <a href="#/store" data-nav="store"><i class="bi bi-shop"></i> Store profile</a>
+    <div class="mt-auto pt-3 small px-2 opacity-75">Sellers join free · 6% commission on completed orders only</div>
+  </aside>
+
+  <div class="dash-body flex-grow-1">
+    <div class="dash-top">
+      <div class="d-flex align-items-center gap-2">
+        <a href="../index.html" class="btn btn-soft btn-sm d-lg-none"><i class="bi bi-arrow-left"></i></a>
+        <span class="fw-bold" id="top-title">Seller Hub</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="small z-muted d-none d-sm-inline" id="top-seller"></span>
+        <button class="btn btn-soft btn-sm" onclick="sellerLogout()" id="btn-out" style="display:none">Sign out</button>
+      </div>
+    </div>
+    <div class="dash-content" id="app"></div>
+  </div>
+</div>
+
+<nav class="z-tabs d-lg-none">
+  <a href="#/home" data-tab="home"><i class="bi bi-speedometer2"></i>Home</a>
+  <a href="#/orders" data-tab="orders"><i class="bi bi-box-seam"></i>Orders</a>
+  <a href="#/products" data-tab="products"><i class="bi bi-tags"></i>Products</a>
+  <a href="#/wallet" data-tab="wallet"><i class="bi bi-wallet2"></i>Wallet</a>
+  <a href="#/store" data-tab="store"><i class="bi bi-shop"></i>Store</a>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../shared/zora.js"></script>
+<script>
+function sid() { return Z.sess().seller; }
+function seller() { return sid() ? Z.db.sellers[sid()] : null; }
+
+const views = {
+  gate() {
+    return `
+      <div class="mx-auto" style="max-width:440px">
+        <h1 class="h4 fw-bold mb-1">Seller Hub</h1>
+        <p class="z-muted small mb-4">Join free. No monthly subscription — only a small commission on completed sales.</p>
+        <div class="d-flex gap-2 mb-3"><img src="../shared/img/logo-final.png" width="48" height="48" class="rounded-3" style="object-fit:cover" alt="ZORA"></div>
+        <div class="z-card mb-3">
+          <label class="form-label">Seller phone</label>
+          <input class="form-control mb-3" id="s-phone" value="0713000001" placeholder="0713000001">
+          <button class="btn btn-primary w-100" onclick="sellerLogin(this)">Continue · OTP 123456</button>
+        </div>
+        <div class="z-card small">
+          <div class="fw-bold mb-2">Demo sellers</div>
+          <div>0713000001 — Serengeti Outfitters (approved)</div>
+          <div>0713000002 — Arusha Roasters (approved)</div>
+          <div>0713000004 — Zanzibar Craft Co (pending)</div>
+          <hr>
+          <a href="#/apply">Apply as a new seller →</a>
+        </div>
+        <p class="text-center mt-3"><a href="../index.html">← Back to marketplace</a></p>
+      </div>`;
+  },
+
+  apply() {
+    return `
+      <div class="mx-auto" style="max-width:560px">
+        <h1 class="h5 fw-bold mb-1">Seller application</h1>
+        <p class="small z-muted mb-3">Free to join. KYC review before products go live. Commission only on completed orders (currently 6%).</p>
+        <div class="z-card">
+          <div class="row g-2">
+            <div class="col-md-6"><label class="form-label">Owner full name *</label><input class="form-control" id="a-owner"></div>
+            <div class="col-md-6"><label class="form-label">Phone * (OTP)</label><input class="form-control" id="a-phone" placeholder="0713…"></div>
+            <div class="col-md-6"><label class="form-label">Email</label><input class="form-control" id="a-email" type="email"></div>
+            <div class="col-md-6"><label class="form-label">Gender</label>
+              <select class="form-select" id="a-gender"><option>Female</option><option>Male</option><option>Other</option></select>
+            </div>
+            <div class="col-md-6"><label class="form-label">NIDA / Passport / TIN *</label><input class="form-control" id="a-nida"></div>
+            <div class="col-md-6"><label class="form-label">Business name *</label><input class="form-control" id="a-biz"></div>
+            <div class="col-md-6"><label class="form-label">Business type</label><input class="form-control" id="a-type" placeholder="Retail, Food…"></div>
+            <div class="col-md-6"><label class="form-label">Region *</label>
+              <select class="form-select" id="a-region">${['Dar es Salaam','Arusha','Mwanza','Zanzibar','Dodoma'].map(r=>`<option>${r}</option>`).join('')}</select>
+            </div>
+            <div class="col-12"><label class="form-label">Business address *</label><input class="form-control" id="a-addr"></div>
+            <div class="col-12"><label class="form-label">Payout details (M-Pesa / Bank) *</label><input class="form-control" id="a-pay" placeholder="M-Pesa 0713…"></div>
+          </div>
+          <button class="btn btn-primary w-100 mt-3" onclick="submitApply(this)">Submit for review</button>
+          <p class="small text-center mt-2 mb-0"><a href="#/gate">Already registered?</a></p>
+        </div>
+      </div>`;
+  },
+
+  home() {
+    const s = seller();
+    if (!s) { location.hash = '#/gate'; return ''; }
+    if (s.status === 'pending') {
+      return `<div class="z-card text-center py-5">
+        <div class="mb-2" style="font-size:2rem">⏳</div>
+        <h2 class="h5 fw-bold">Application under review</h2>
+        <p class="z-muted">Your KYC is pending admin approval. You'll be able to manage products once approved.</p>
+        ${Z.statusChip(s.status)}
+      </div>`;
+    }
+    if (s.status === 'rejected' || s.status === 'suspended') {
+      return `<div class="z-card text-center py-5">
+        <h2 class="h5 fw-bold">Account ${s.status}</h2>
+        <p class="z-muted">Contact support at ${Z.brand.email}</p>
+        ${Z.statusChip(s.status)}
+      </div>`;
+    }
+    const orders = Z.db.orders.filter(o => o.s === s.id);
+    const pending = orders.filter(o => ['placed','accepted','packed'].includes(o.status)).length;
+    const w = Z.sellerWallet(s.id);
+    const prods = Z.db.products.filter(p => p.s === s.id);
+    return `
+      <div class="mb-3">
+        <h1 class="h5 fw-bold mb-0">${s.name}</h1>
+        <div class="small z-muted">${s.region} · Free plan · ${Math.round((Z.db.config.commission||0.06)*100)}% commission</div>
+      </div>
+      <div class="stat-row mb-3">
+        <div class="stat-box"><div class="v">${pending}</div><div class="l">Orders to action</div></div>
+        <div class="stat-box"><div class="v">${prods.length}</div><div class="l">Active products</div></div>
+        <div class="stat-box"><div class="v text-success" style="font-size:1.05rem">${Z.fmt(w.available)}</div><div class="l">Available to withdraw</div></div>
+        <div class="stat-box"><div class="v" style="font-size:1.05rem">${Z.fmt(w.pending)}</div><div class="l">In escrow</div></div>
+      </div>
+      <div class="z-card mb-3">
+        <div class="fw-bold mb-2">Needs attention</div>
+        ${orders.filter(o=>['placed','accepted','packed'].includes(o.status)).slice(0,5).map(o => `
+          <a href="#/order/${o.id}" class="d-flex justify-content-between align-items-center py-2 border-top text-decoration-none text-dark">
+            <div><div class="fw-semibold text-sm">${o.id}</div><div class="small z-muted">${Z.fmt(o.item)} · ${o.pay}</div></div>
+            ${Z.statusChip(o.status)}
+          </a>
+        `).join('') || '<p class="small z-muted mb-0">No pending orders 🎉</p>'}
+      </div>
+      <a href="#/orders" class="btn btn-primary">View all orders</a>
+    `;
+  },
+
+  orders() {
+    const s = seller(); if (!s) { location.hash='#/gate'; return ''; }
+    const list = Z.db.orders.filter(o => o.s === s.id).sort((a,b)=>b.t-a.t);
+    if (!list.length) return Z.empty('bi-box-seam', 'No orders yet', 'Orders appear when customers purchase your products.');
+    return `
+      <h1 class="h5 fw-bold mb-3">Orders</h1>
+      <div class="d-flex flex-column gap-2">
+        ${list.map(o => `
+          <a href="#/order/${o.id}" class="z-card d-block text-decoration-none text-dark hover-lift">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="fw-bold">${o.id}</span>${Z.statusChip(o.status)}
+            </div>
+            <div class="small z-muted">${Z.ago(o.t)} · ${o.pay} · ${o.region}</div>
+            <div class="fw-bold mt-1">${Z.fmt(o.item)} <span class="small fw-normal z-muted">(items)</span></div>
+          </a>
+        `).join('')}
+      </div>`;
+  },
+
+  order(id) {
+    const s = seller(); if (!s) return '';
+    const o = Z.db.orders.find(x => x.id === id && x.s === s.id);
+    if (!o) return Z.empty('bi-exclamation-circle', 'Order not found');
+    const split = Z.split(o);
+    return `
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <a href="#/orders" class="btn btn-soft btn-sm"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="h5 fw-bold mb-0">${o.id}</h1>${Z.statusChip(o.status)}
+      </div>
+      <div class="z-card mb-3">
+        ${o.items.map(it => {
+          const p = Z.prod(it.id);
+          return `<div class="d-flex gap-2 mb-2"><img src="${Z.img(p?.img)}" width="48" height="48" class="rounded" style="object-fit:cover">
+            <div><div class="fw-semibold text-sm">${p?.name}</div><div class="small z-muted">×${it.q} · ${Z.fmt((p?.p||0)*it.q)}</div></div></div>`;
+        }).join('')}
+        <hr>
+        <div class="small d-flex justify-content-between"><span class="z-muted">Item total</span><span>${Z.fmt(o.item)}</span></div>
+        <div class="small d-flex justify-content-between"><span class="z-muted">Your commission (${Math.round((Z.db.config.commission||0.06)*100)}%)</span><span class="text-danger">−${Z.fmt(split.commission)}</span></div>
+        <div class="fw-bold d-flex justify-content-between"><span>You earn</span><span>${Z.fmt(split.sellerNet)}</span></div>
+      </div>
+      <div class="z-card mb-3">
+        <div class="small z-muted">Ship to</div>
+        <div class="fw-semibold">${o.addr}</div>
+        <div class="small">${o.region} · ${o.pay}</div>
+      </div>
+      ${o.status === 'placed' ? `
+        <button class="btn btn-primary w-100 mb-2" onclick="acceptOrder('${o.id}',this)">Accept order</button>
+      ` : ''}
+      ${o.status === 'accepted' || o.status === 'placed' ? `
+        <button class="btn btn-success w-100 mb-2" onclick="markPacked('${o.id}',this)">
+          Mark packed · Generate pickup PIN
+        </button>
+      ` : ''}
+      ${o.status === 'packed' ? `
+        <div class="z-card border-warning mb-3">
+          <div class="fw-bold">Pickup PIN</div>
+          <div class="display-6 fw-800 text-center my-2">${o.pin}</div>
+          <p class="small z-muted mb-0">Share this PIN only with the assigned ZORA rider at pickup.</p>
+        </div>
+      ` : ''}
+      ${o.pin && o.status !== 'placed' ? `<div class="small z-muted">Pickup PIN: <b>${o.pin}</b></div>` : ''}
+    `;
+  },
+
+  products() {
+    const s = seller(); if (!s) return '';
+    const list = Z.db.products.filter(p => p.s === s.id);
+    return `
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h5 fw-bold mb-0">Products</h1>
+        <button class="btn btn-primary btn-sm" onclick="showAddProduct()">+ Add</button>
+      </div>
+      ${list.length ? `<div class="d-flex flex-column gap-2">
+        ${list.map(p => `
+          <div class="z-card d-flex gap-2 align-items-center">
+            <img src="${Z.img(p.img)}" width="56" height="56" class="rounded" style="object-fit:cover">
+            <div class="flex-grow-1">
+              <div class="fw-semibold text-sm">${p.name}</div>
+              <div class="small z-muted">${Z.fmt(p.p)} · Stock ${p.stock}</div>
+            </div>
+            <button class="btn btn-soft btn-sm" onclick="editStock(${p.id})">Stock</button>
+          </div>
+        `).join('')}
+      </div>` : Z.empty('bi-tags', 'No products', 'Add your first listing to start selling.')}
+    `;
+  },
+
+  wallet() {
+    const s = seller(); if (!s) return '';
+    const w = Z.sellerWallet(s.id);
+    const history = Z.db.orders.filter(o => o.s === s.id && o.status === 'delivered');
+    return `
+      <h1 class="h5 fw-bold mb-3">Wallet & payouts</h1>
+      <div class="stat-row mb-3">
+        <div class="stat-box"><div class="v text-success" style="font-size:1.1rem">${Z.fmt(w.available)}</div><div class="l">Available to withdraw</div></div>
+        <div class="stat-box"><div class="v" style="font-size:1.1rem">${Z.fmt(w.pending)}</div><div class="l">Pending / in escrow</div></div>
+      </div>
+      <div class="z-card mb-3 small">
+        <p class="mb-2"><b>Available to withdraw</b> is money from orders confirmed delivered (and for COD, after the rider’s cash is settled). Pending stays locked while the order is in progress or COD cash is still with the rider.</p>
+        <p class="mb-0 z-muted">Sellers join free — ZORA deducts ${Math.round((Z.db.config.commission||0.06)*100)}% commission only on completed item totals.</p>
+      </div>
+      <button class="btn btn-primary w-100 mb-3" ${w.available < 1000 ? 'disabled' : ''} onclick="requestWithdraw(this)">
+        Withdraw to ${s.pay}
+      </button>
+      <div class="fw-bold small mb-2">Completed sales</div>
+      ${history.length ? history.map(o => {
+        const sp = Z.split(o);
+        return `<div class="d-flex justify-content-between py-2 border-bottom small">
+          <span>${o.id} · ${Z.ago(o.t)}</span>
+          <span class="fw-bold">${Z.fmt(sp.sellerNet)}</span>
+        </div>`;
+      }).join('') : '<p class="small z-muted">No completed sales yet.</p>'}
+    `;
+  },
+
+  store() {
+    const s = seller(); if (!s) return '';
+    return `
+      <h1 class="h5 fw-bold mb-3">Store profile</h1>
+      <div class="z-card">
+        <div class="mb-2"><span class="small z-muted">Business</span><div class="fw-bold">${s.name}</div></div>
+        <div class="mb-2"><span class="small z-muted">Owner</span><div>${s.owner}</div></div>
+        <div class="mb-2"><span class="small z-muted">Phone</span><div>${s.phone}</div></div>
+        <div class="mb-2"><span class="small z-muted">Region</span><div>${s.region}</div></div>
+        <div class="mb-2"><span class="small z-muted">Payout</span><div>${s.pay}</div></div>
+        <div class="mb-2"><span class="small z-muted">Status</span><div>${Z.statusChip(s.status)}</div></div>
+        <div><span class="small z-muted">Plan</span><div>Free · ${Math.round((Z.db.config.commission||0.06)*100)}% commission on completed orders</div></div>
+      </div>
+    `;
+  }
+};
+
+async function sellerLogin(btn) {
+  let phone = Z.$('#s-phone').value.replace(/\D/g,'');
+  if (phone.length === 9) phone = '0' + phone;
+  await Z.withLoading(btn, () => {
+    const found = Object.values(Z.db.sellers).find(s => s.phone === phone);
+    if (!found) { Z.toast('No seller account — apply below'); return; }
+    Z.setSess('seller', found.id);
+    Z.toast('Welcome, ' + found.name);
+    location.hash = '#/home';
+  });
+}
+function sellerLogout() {
+  Z.setSess('seller', null);
+  location.hash = '#/gate';
+}
+async function submitApply(btn) {
+  const owner = Z.$('#a-owner').value.trim();
+  let phone = Z.$('#a-phone').value.replace(/\D/g,'');
+  if (phone.length === 9) phone = '0' + phone;
+  const name = Z.$('#a-biz').value.trim();
+  const region = Z.$('#a-region').value;
+  const addr = Z.$('#a-addr').value.trim();
+  const pay = Z.$('#a-pay').value.trim();
+  const nida = Z.$('#a-nida').value.trim();
+  if (!owner || !phone || !name || !addr || !pay || !nida) { Z.toast('Fill required fields'); return; }
+  await Z.withLoading(btn, () => {
+    const id = 's' + (Object.keys(Z.db.sellers).length + 1);
+    Z.db.sellers[id] = {
+      id, name, owner, phone, email: Z.$('#a-email').value.trim(),
+      region, addr, status: 'pending', pay, tin: nida, gender: Z.$('#a-gender').value,
+      bizType: Z.$('#a-type').value.trim() || 'Retail', withdrawn: 0, nida
+    };
+    Z.save();
+    Z.setSess('seller', id);
+    Z.toast('Application submitted');
+    location.hash = '#/home';
+  });
+}
+async function acceptOrder(id, btn) {
+  await Z.withLoading(btn, () => {
+    const o = Z.db.orders.find(x => x.id === id);
+    if (o && o.status === 'placed') { o.status = 'accepted'; Z.save(); }
+    location.hash = '#/order/' + id;
+  });
+}
+async function markPacked(id, btn) {
+  await Z.withLoading(btn, () => {
+    const o = Z.db.orders.find(x => x.id === id);
+    if (o) {
+      if (!o.pin) o.pin = Z.rnd(4);
+      o.status = 'packed';
+      Z.save();
+      Z.toast('Pickup PIN: ' + o.pin);
+    }
+    location.hash = '#/order/' + id;
+  });
+}
+function showAddProduct() {
+  Z.modal('Add product', `
+    <div class="mb-2"><label class="form-label">Name</label><input class="form-control" id="np-name"></div>
+    <div class="mb-2"><label class="form-label">Price (TZS)</label><input class="form-control" id="np-price" type="number"></div>
+    <div class="mb-2"><label class="form-label">Stock</label><input class="form-control" id="np-stock" type="number" value="10"></div>
+    <div class="mb-2"><label class="form-label">Category</label>
+      <select class="form-select" id="np-cat">${['Fashion','Food','Electronics','Safari','Shoes','Home'].map(c=>`<option>${c}</option>`).join('')}</select>
+    </div>
+  `, 'Add product', () => {
+    const s = seller();
+    const name = Z.$('#np-name').value.trim();
+    const p = +Z.$('#np-price').value;
+    const stock = +Z.$('#np-stock').value;
+    if (!name || !p) throw new Error('Name and price required');
+    const id = Math.max(0, ...Z.db.products.map(x => x.id)) + 1;
+    Z.db.products.push({
+      id, s: s.id, name, cat: Z.$('#np-cat').value, p, stock, rating: 5,
+      img: 'p1.jpg', brand: s.name, region: s.region, desc: name
+    });
+    Z.save();
+    Z.toast('Product added');
+    location.hash = '#/products';
+  });
+}
+function editStock(id) {
+  const p = Z.prod(id);
+  Z.modal('Update stock', `
+    <p class="small">${p.name}</p>
+    <label class="form-label">Stock quantity</label>
+    <input class="form-control" id="st-val" type="number" value="${p.stock}">
+  `, 'Save', () => {
+    p.stock = Math.max(0, +Z.$('#st-val').value || 0);
+    Z.save();
+    Z.toast('Stock updated');
+    location.hash = '#/products';
+  });
+}
+async function requestWithdraw(btn) {
+  const s = seller();
+  const w = Z.sellerWallet(s.id);
+  if (w.available < 1000) { Z.toast('Minimum withdrawal TZS 1,000'); return; }
+  await Z.withLoading(btn, () => {
+    s.withdrawn = (s.withdrawn || 0) + w.available;
+    Z.db.withdrawals.push({ id: 'W' + Date.now(), s: s.id, amount: w.available, t: Date.now(), to: s.pay });
+    Z.save();
+    Z.toast('Withdrawal requested · ' + Z.fmt(w.available));
+    location.hash = '#/wallet';
+  });
+}
+
+Z.router(views, sid() ? 'home' : 'gate', (name) => {
+  const s = seller();
+  Z.$('#top-seller').textContent = s ? s.name : '';
+  Z.$('#btn-out').style.display = s ? '' : 'none';
+  Z.$$('[data-nav]').forEach(a => a.classList.toggle('active', a.getAttribute('data-nav') === name));
+  Z.$$('.z-tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
+});
+</script>
+</body>
+</html>
